@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Maze Escape: Modern Labyrinth</title>
+<style>
+:root {
+--primary: #00f2ff;
+--secondary: #ff0055;
+--bg: #0f172a;
+--panel: #1e293b;
+--text: #f8fafc;
+--success: #22c55e;
+}
+
+* {
+box-sizing: border-box;
+touch-action: none; /* Mencegah zoom/scroll pada mobile */
+user-select: none;
+}
+
+body {
+margin: 0;
+padding: 0;
+background-color: var(--bg);
+color: var(--text);
+font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+overflow: hidden;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+height: 100vh;
+}
+
+/* UI Overlay */
+#ui-layer {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+pointer-events: none;
+display: flex;
+flex-direction: column;
+justify-content: space-between;
+padding: 20px;
+z-index: 10;
+}
+
+.header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+background: rgba(30, 41, 59, 0.85);
+backdrop-filter: blur(10px);
+padding: 15px;
+border-radius: 12px;
+box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+border: 1px solid rgba(255, 255, 255, 0.1);
+width: 100%;
+max-width: 600px;
+margin: 0 auto;
+}
+
+.stat-box {
+text-align: center;
+}
+
+.stat-label {
+font-size: 0.75rem;
+color: #94a3b8;
+text-transform: uppercase;
+letter-spacing: 1px;
+}
+
+.stat-value {
+font-size: 1.25rem;
+font-weight: bold;
+color: var(--primary);
+}
+
+/* Progress Bar */
+.progress-container {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 4px;
+background: #334155;
+}
+
+.progress-bar {
+height: 100%;
+background: linear-gradient(90deg, var(--primary), var(--secondary));
+width: 0%;
+transition: width 0.5s ease;
+}
+
+/* Game Canvas */
+#game-container {
+position: relative;
+box-shadow: 0 0 50px rgba(0, 242, 255, 0.1);
+border-radius: 8px;
+overflow: hidden;
+background: #000;
+}
+
+canvas {
+display: block;
+}
+
+/* Screen Overlays (Start/Win/Lose) */
+.overlay {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+background: rgba(15, 23, 42, 0.95);
+display: flex;
+flex-direction: column;
+justify-content: center;
+align-items: center;
+z-index: 20;
+pointer-events: auto;
+opacity: 0;
+visibility: hidden;
+transition: opacity 0.3s;
+}
+
+.overlay.active {
+opacity: 1;
+visibility: visible;
+}
+
+h1 {
+font-size: 3rem;
+margin: 0 0 20px 0;
+background: linear-gradient(135deg, var(--primary), #fff);
+-webkit-background-clip: text;
+-webkit-text-fill-color: transparent;
+text-shadow: 0 0 20px rgba(0, 242, 255, 0.5);
+}
+
+p {
+font-size: 1.1rem;
+color: #cbd5e1;
+max-width: 400px;
+text-align: center;
+margin-bottom: 30px;
+line-height: 1.6;
+}
+
+button {
+background: linear-gradient(90deg, var(--primary), #00c2cb);
+border: none;
+padding: 15px 40px;
+font-size: 1.2rem;
+font-weight: bold;
+color: #0f172a;
+border-radius: 50px;
+cursor: pointer;
+transition: transform 0.2s, box-shadow 0.2s;
+box-shadow: 0 0 20px rgba(0, 242, 255, 0.4);
+}
+
+button:active {
+transform: scale(0.95);
+}
+
+button:hover {
+box-shadow: 0 0 30px rgba(0, 242, 255, 0.6);
+}
+
+/* Mobile Controls */
+#mobile-controls {
+display: none; /* Hidden by default on desktop */
+pointer-events: auto;
+width: 100%;
+max-width: 300px;
+margin: 0 auto;
+}
+
+.d-pad {
+display: grid;
+grid-template-columns: 1fr 1fr 1fr;
+grid-template-rows: 1fr 1fr;
+gap: 10px;
+margin-bottom: 20px;
+}
+
+.d-btn {
+background: rgba(255, 255, 255, 0.1);
+border: 1px solid rgba(255, 255, 255, 0.2);
+border-radius: 12px;
+height: 60px;
+display: flex;
+justify-content: center;
+align-items: center;
+font-size: 24px;
+color: white;
+cursor: pointer;
+backdrop-filter: blur(5px);
+transition: background 0.1s;
+}
+
+.d-btn:active {
+background: rgba(0, 242, 255, 0.3);
+}
+
+/* Visual Feedback Classes */
+.shake {
+animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+}
+
+@keyframes shake {
+10%, 90% { transform: translate3d(-2px, 0, 0); }
+20%, 80% { transform: translate3d(4px, 0, 0); }
+30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+40%, 60% { transform: translate3d(6px, 0, 0); border-color: var(--secondary); }
+}
+
+@media (max-width: 768px) {
+#mobile-controls {
+display: block;
+}
+.header {
+padding: 10px;
+font-size: 0.8rem;
+}
+h1 { font-size: 2rem; }
+#game-container {
+width: 95vw;
+height: 55vh; /* Menyisakan ruang untuk kontrol */
+}
+}
+
+/* Helper untuk ikon tombol */
+.icon { pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div class="progress-container">
+<div class="progress-bar" id="progressBar"></div>
+</div>
+
+<div id="ui-layer">
+<div class="header">
+<div class="stat-box">
+<div class="stat-label">Level</div>
+<div class="stat-value" id="levelDisplay">1</div>
+</div>
+<div class="stat-box">
+<div class="stat-label">Waktu</div>
+<div class="stat-value" id="timeDisplay">00:00</div>
+</div>
+<div class="stat-box">
+<div class="stat-label">Skor</div>
+<div class="stat-value" id="scoreDisplay">0</div>
+</div>
+</div>
+
+<!-- Mobile Controls -->
+<div id="mobile-controls">
+<div class="d-pad">
+<div></div>
+<div class="d-btn" data-key="ArrowUp">▲</div>
+<div></div>
+<div class="d-btn" data-key="ArrowLeft">◀</div>
+<div class="d-btn" data-key="ArrowDown">▼</div>
+<div class="d-btn" data-key="ArrowRight">▶</div>
+</div>
+</div>
+</div>
+
+<div id="game-container">
+<canvas id="mazeCanvas"></canvas>
+</div>
+
+<!-- Start Screen -->
+<div id="startScreen" class="overlay active">
+<h1>MAZE ESCAPE</h1>
+<p>Gunakan tombol panah atau WASD untuk mencapai kotak Hijau.<br>Hindari dinding dan selesaikan sebelum waktu habis!</p>
+<button onclick="game.start()">MULAI GAME</button>
+</div>
+
+<!-- Level Complete Screen -->
+<div id="levelScreen" class="overlay">
+<h1 style="color: var(--success)">LEVEL SELESAI!</h1>
+<p>Labirin berikutnya akan lebih besar dan rumit.</p>
+<div class="stat-box" style="margin-bottom: 20px;">
+<div class="stat-label">Total Skor</div>
+<div class="stat-value" id="finalScore">0</div>
+</div>
+<button onclick="game.nextLevel()">LANJUT</button>
+</div>
+
+<!-- Game Over Screen -->
+<div id="gameOverScreen" class="overlay">
+<h1 style="color: var(--secondary)">WAKTU HABIS!</h1>
+<p>Kamu terjebak di dalam labirin selamanya.</p>
+<button onclick="game.restart()">MAIN LAGI</button>
+</div>
+
+<script>
+// --- KONFIGURASI GAME ---
+const CONFIG = {
+cols: 10,
+rows: 10,
+cellSize: 0, // Dihitung dinamis
+wallThickness: 2,
+playerSpeed: 0.25, // Kecepatan interpolasi (0.1 - 1)
+baseTime: 30, // Detik untuk level 1
+maxLevels: 10
+};
+
+// --- SISTEM WARNA ---
+const COLORS = {
+wall: '#334155',
+path: '#0f172a',
+player: '#00f2ff',
+goal: '#22c55e',
+visited: '#1e293b'
+};
+
+// --- KELAS CELL (UNTUK ALGORITMA MAZE) ---
+class Cell {
+constructor(c, r) {
+this.c = c;
+this.r = r;
+// Walls: [Top, Right, Bottom, Left]
+this.walls = [true, true, true, true];
+this.visited = false;
+}
+
+checkNeighbors(grid, cols, rows) {
+let neighbors = [];
+let top = (this.r > 0) ? grid[this.index(this.c, this.r - 1, cols)] : undefined;
+let right = (this.c < cols - 1) ? grid[this.index(this.c + 1, this.r, cols)] : undefined;
+let bottom = (this.r < rows - 1) ? grid[this.index(this.c, this.r + 1, cols)] : undefined;
+let left = (this.c > 0) ? grid[this.index(this.c - 1, this.r, cols)] : undefined;
+
+if (top && !top.visited) neighbors.push(top);
+if (right && !right.visited) neighbors.push(right);
+if (bottom && !bottom.visited) neighbors.push(bottom);
+if (left && !left.visited) neighbors.push(left);
+
+if (neighbors.length > 0) {
+let r = Math.floor(Math.random() * neighbors.length);
+return neighbors[r];
+} else {
+return undefined;
+}
+}
+
+index(c, r, cols) {
+return c + r * cols;
+}
+}
+
+// --- LOGIKA UTAMA GAME ---
+class MazeGame {
+constructor() {
+this.canvas = document.getElementById('mazeCanvas');
+this.ctx = this.canvas.getContext('2d');
+this.container = document.getElementById('game-container');
+
+this.level = 1;
+this.score = 0;
+this.timeLeft = CONFIG.baseTime;
+this.timerInterval = null;
+this.isPlaying = false;
+
+// Posisi Grid
+this.grid = [];
+this.currentCell = null; // Untuk maze generation
+this.playerPos = { c: 0, r: 0 };
+this.goalPos = { c: 0, r: 0 };
+
+// Posisi Visual (untuk animasi halus)
+this.visualPos = { x: 0, y: 0 };
+
+this.resize();
+window.addEventListener('resize', () => this.resize());
+this.setupControls();
+
+// Swipe support
+this.touchStartX = 0;
+this.touchStartY = 0;
+this.setupTouch();
+}
+
+resize() {
+// Tentukan ukuran canvas berdasarkan container
+const rect = this.container.getBoundingClientRect();
+const dpr = window.devicePixelRatio || 1;
+
+this.canvas.width = rect.width * dpr;
+this.canvas.height = rect.height * dpr;
+this.ctx.scale(dpr, dpr);
+
+this.canvas.style.width = `${rect.width}px`;
+this.canvas.style.height = `${rect.height}px`;
+
+// Hitung ukuran cell agar muat di layar
+const cols = CONFIG.cols + (this.level - 1) * 2; // Level makin sulit makin besar
+const rows = CONFIG.rows + (this.level - 1) * 2;
+
+// Ambil ukuran terkecil agar cell tetap persegi
+CONFIG.cellSize = Math.floor(Math.min(rect.width / cols, rect.height / rows));
+
+// Render ulang jika sedang main
+if (this.isPlaying) this.render();
+}
+
+// --- MAZE GENERATION (DFS + Backtracking) ---
+generateMaze() {
+const cols = CONFIG.cols + (this.level - 1) * 2;
+const rows = CONFIG.rows + (this.level - 1) * 2;
+
+this.grid = [];
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+this.grid.push(new Cell(c, r));
+}
+}
+
+let current = this.grid[0];
+current.visited = true;
+let stack = [];
+
+// Looping sampai maze selesai dibuat
+// Kita gunakan loop instan agar tidak menunggu animasi pembuatan maze
+let count = 0;
+while(true) {
+let next = current.checkNeighbors(this.grid, cols, rows);
+if (next) {
+next.visited = true;
+stack.push(current);
+this.removeWalls(current, next);
+current = next;
+} else if (stack.length > 0) {
+current = stack.pop();
+} else {
+break; // Selesai
+}
+}
+
+this.playerPos = { c: 0, r: 0 };
+this.visualPos = { x: 0, y: 0 }; // Set visual awal
+this.goalPos = { c: cols - 1, r: rows - 1 };
+}
+
+removeWalls(a, b) {
+let x = a.c - b.c;
+if (x === 1) { a.walls[3] = false; b.walls[1] = false; }
+if (x === -1) { a.walls[1] = false; b.walls[3] = false; }
+let y = a.r - b.r;
+if (y === 1) { a.walls[0] = false; b.walls[2] = false; }
+if (y === -1) { a.walls[2] = false; b.walls[0] = false; }
+}
+
+// --- GAME LOOP & LOGIC ---
+start() {
+this.level = 1;
+this.score = 0;
+this.resetLevel();
+document.getElementById('startScreen').classList.remove('active');
+}
+
+restart() {
+this.start();
+document.getElementById('gameOverScreen').classList.remove('active');
+}
+
+nextLevel() {
+this.level++;
+if (this.level > CONFIG.maxLevels) {
+alert("SELAMAT! ANDA MENYELESAIKAN SEMUA LEVEL!");
+this.restart();
+return;
+}
+this.resetLevel();
+document.getElementById('levelScreen').classList.remove('active');
+}
+
+resetLevel() {
+this.resize(); // Hitung ulang dimensi
+this.generateMaze();
+this.timeLeft = CONFIG.baseTime + (this.level * 5); // Tambah waktu seiring level
+this.isPlaying = true;
+
+this.updateUI();
+
+if (this.timerInterval) clearInterval(this.timerInterval);
+this.timerInterval = setInterval(() => {
+this.timeLeft--;
+this.updateUI();
+if (this.timeLeft <= 0) this.gameOver();
+}, 1000);
+
+this.loop();
+}
+
+gameOver() {
+this.isPlaying = false;
+clearInterval(this.timerInterval);
+document.getElementById('gameOverScreen').classList.add('active');
+}
+
+levelComplete() {
+this.isPlaying = false;
+clearInterval(this.timerInterval);
+
+// Hitung Skor: Sisa Waktu * 10 * Level
+const levelScore = this.timeLeft * 10 * this.level;
+this.score += levelScore;
+
+document.getElementById('finalScore').innerText = this.score;
+document.getElementById('scoreDisplay').innerText = this.score;
+document.getElementById('levelScreen').classList.add('active');
+}
+
+updateUI() {
+document.getElementById('levelDisplay').innerText = this.level;
+document.getElementById('timeDisplay').innerText = this.formatTime(this.timeLeft);
+document.getElementById('scoreDisplay').innerText = this.score;
+
+const progress = ((this.level - 1) / CONFIG.maxLevels) * 100;
+document.getElementById('progressBar').style.width = `${progress}%`;
+}
+
+formatTime(seconds) {
+const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+const s = (seconds % 60).toString().padStart(2, '0');
+return `${m}:${s}`;
+}
+
+// --- INPUT & MOVEMENT ---
+setupControls() {
+window.addEventListener('keydown', (e) => {
+if (!this.isPlaying) return;
+
+const key = e.key;
+if (["ArrowUp", "w", "W"].includes(key)) this.move(0, -1);
+else if (["ArrowRight", "d", "D"].includes(key)) this.move(1, 0);
+else if (["ArrowDown", "s", "S"].includes(key)) this.move(0, 1);
+else if (["ArrowLeft", "a", "A"].includes(key)) this.move(-1, 0);
+});
+
+// Virtual Buttons
+document.querySelectorAll('.d-btn').forEach(btn => {
+btn.addEventListener('touchstart', (e) => {
+e.preventDefault(); // Mencegah double tap zoom
+if (!this.isPlaying) return;
+const key = btn.dataset.key;
+if (key === "ArrowUp") this.move(0, -1);
+if (key === "ArrowRight") this.move(1, 0);
+if (key === "ArrowDown") this.move(0, 1);
+if (key === "ArrowLeft") this.move(-1, 0);
+});
+// Mouse click fallback for desktop testing
+btn.addEventListener('mousedown', (e) => {
+if (!this.isPlaying) return;
+const key = btn.dataset.key;
+if (key === "ArrowUp") this.move(0, -1);
+if (key === "ArrowRight") this.move(1, 0);
+if (key === "ArrowDown") this.move(0, 1);
+if (key === "ArrowLeft") this.move(-1, 0);
+});
+});
+}
+
+setupTouch() {
+const canvas = document.getElementById('game-container');
+canvas.addEventListener('touchstart', (e) => {
+this.touchStartX = e.changedTouches[0].screenX;
+this.touchStartY = e.changedTouches[0].screenY;
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+if (!this.isPlaying) return;
+const touchEndX = e.changedTouches[0].screenX;
+const touchEndY = e.changedTouches[0].screenY;
+this.handleSwipe(touchEndX, touchEndY);
+}, { passive: false });
+}
+
+handleSwipe(endX, endY) {
+const diffX = endX - this.touchStartX;
+const diffY = endY - this.touchStartY;
+
+// Threshold untuk swipe
+if (Math.abs(diffX) < 30 && Math.abs(diffY) < 30) return;
+
+if (Math.abs(diffX) > Math.abs(diffY)) {
+// Horizontal
+if (diffX > 0) this.move(1, 0);
+else this.move(-1, 0);
+} else {
+// Vertical
+if (diffY > 0) this.move(0, 1);
+else this.move(0, -1);
+}
+}
+
+move(dx, dy) {
+const cols = CONFIG.cols + (this.level - 1) * 2;
+const currentIdx = this.playerPos.c + this.playerPos.r * cols;
+const cell = this.grid[currentIdx];
+
+let canMove = false;
+
+// Cek Walls: [Top, Right, Bottom, Left]
+if (dy === -1 && !cell.walls[0]) canMove = true;
+if (dx === 1 && !cell.walls[1]) canMove = true;
+if (dy === 1 && !cell.walls[2]) canMove = true;
+if (dx === -1 && !cell.walls[3]) canMove = true;
+
+if (canMove) {
+this.playerPos.c += dx;
+this.playerPos.r += dy;
+
+// Cek Menang
+if (this.playerPos.c === this.goalPos.c && this.playerPos.r === this.goalPos.r) {
+this.levelComplete();
+}
+} else {
+// Efek Tabrak (Feedback Visual)
+this.container.classList.remove('shake');
+void this.container.offsetWidth; // Trigger reflow
+this.container.classList.add('shake');
+
+// Opsional: Getaran HP
+if (navigator.vibrate) navigator.vibrate(50);
+}
+}
+
+// --- RENDERING ---
+loop() {
+if (!this.isPlaying) return;
+
+this.update();
+this.render();
+requestAnimationFrame(() => this.loop());
+}
+
+update() {
+// Interpolasi Linear (Lerp) untuk pergerakan halus
+const targetX = this.playerPos.c * CONFIG.cellSize;
+const targetY = this.playerPos.r * CONFIG.cellSize;
+
+this.visualPos.x += (targetX - this.visualPos.x) * CONFIG.playerSpeed;
+this.visualPos.y += (targetY - this.visualPos.y) * CONFIG.playerSpeed;
+}
+
+render() {
+// Bersihkan Canvas
+this.ctx.fillStyle = COLORS.bg;
+this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+const size = CONFIG.cellSize;
+const padding = size * 0.1; // Padding kecil untuk estetika
+const cols = CONFIG.cols + (this.level - 1) * 2;
+
+// 1. Gambar Dinding
+this.ctx.strokeStyle = COLORS.wall;
+this.ctx.lineWidth = 2;
+this.ctx.lineCap = 'round';
+
+for (let cell of this.grid) {
+let x = cell.c * size;
+let y = cell.r * size;
+
+this.ctx.beginPath();
+// Top
+if (cell.walls[0]) { this.ctx.moveTo(x, y); this.ctx.lineTo(x + size, y); }
+// Right
+if (cell.walls[1]) { this.ctx.moveTo(x + size, y); this.ctx.lineTo(x + size, y + size); }
+// Bottom
+if (cell.walls[2]) { this.ctx.moveTo(x + size, y + size); this.ctx.lineTo(x, y + size); }
+// Left
+if (cell.walls[3]) { this.ctx.moveTo(x, y + size); this.ctx.lineTo(x, y); }
+this.ctx.stroke();
+}
+
+// 2. Gambar Goal (Efek Pulsing)
+const pulse = Math.sin(Date.now() / 200) * 3;
+const gx = this.goalPos.c * size + size/2;
+const gy = this.goalPos.r * size + size/2;
+
+this.ctx.fillStyle = COLORS.goal;
+this.ctx.shadowColor = COLORS.goal;
+this.ctx.shadowBlur = 15;
+this.ctx.beginPath();
+this.ctx.rect(gx - size/3 - pulse/2, gy - size/3 - pulse/2, size/1.5 + pulse, size/1.5 + pulse);
+this.ctx.fill();
+this.ctx.shadowBlur = 0; // Reset shadow
+
+// 3. Gambar Player (Dengan posisi interpolasi)
+const px = this.visualPos.x + size/2;
+const py = this.visualPos.y + size/2;
+const pSize = size / 2.5;
+
+this.ctx.fillStyle = COLORS.player;
+this.ctx.shadowColor = COLORS.player;
+this.ctx.shadowBlur = 20;
+this.ctx.beginPath();
+this.ctx.arc(px, py, pSize, 0, Math.PI * 2);
+this.ctx.fill();
+this.ctx.shadowBlur = 0;
+
+// Player detail (mata/highlight)
+this.ctx.fillStyle = "#fff";
+this.ctx.beginPath();
+this.ctx.arc(px + pSize*0.3, py - pSize*0.3, pSize*0.3, 0, Math.PI * 2);
+this.ctx.fill();
+}
+}
+
+// --- INISIALISASI ---
+const game = new MazeGame();
+
+</script>
+</body>
+</html>
